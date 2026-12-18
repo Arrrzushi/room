@@ -1,34 +1,13 @@
-# Build stage
-FROM node:18-alpine AS builder
-
+FROM node:24-alpine AS build
 WORKDIR /app
-
-# Copy package files
-COPY package*.json ./
-
-# Install dependencies
-RUN npm install
-
-# Copy the rest of the application
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
-
-# Create necessary directories
-RUN mkdir -p public/static/audio
-
-# Build the application
+ARG VITE_API_URL=
+ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
-# Production stage
-FROM nginx:alpine
-
-# Copy the built application from builder stage
-COPY --from=builder /app/build /usr/share/nginx/html
-
-# Copy nginx configuration
-COPY nginx.conf /etc/nginx/nginx.conf
-
-# Expose port 3000
+FROM nginx:1.29-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/build /usr/share/nginx/html
 EXPOSE 3000
-
-# Start nginx
-CMD ["nginx", "-g", "daemon off;"]

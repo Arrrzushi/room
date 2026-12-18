@@ -1,191 +1,97 @@
-# 🚀 NEXUS - Intelligent Document Analysis Platform
+# Room
 
-A minimal, modern AI-powered platform for intelligent document analysis and insights.
+Room draws a rental agreement as a floor plan, so you can see what you are signing before you take the room.
 
-![NEXUS Platform](https://img.shields.io/badge/NEXUS-Platform-blue?style=for-the-badge&logo=github)
-![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)
-![Docker](https://img.shields.io/badge/Docker-Ready-blue?style=for-the-badge&logo=docker)
+![A rental agreement drawn as a flat with nine rooms. Six rooms are red with their doors shut.](docs/plan.jpg)
 
-## ✨ Features
+## What it does
 
-- **🎯 Intelligent Document Analysis** - Powered by OpenAI GPT-4
-- **📁 Multi-Format Support** - PDF, TXT, DOC, DOCX
-- **🤖 AI-Powered Chat** - Ask questions about your documents
-- **🎨 Modern UI** - Clean, minimal, dark theme
-- **📱 Responsive Design** - Works on all devices
-- **🚀 Docker Ready** - Easy deployment and scaling
+Open a PDF, a Word file or pasted text of an Indian rental agreement. Each subject in it becomes a room: deposit, rent, lock-in, notice, repairs, visitors, entry, bills and handover.
 
-## 🏗️ Architecture
+- A bigger room matters more in your agreement. A ten month deposit gets a big room, a two month one gets a small room.
+- A fair clause is a lit room with its door open. A clause worth asking about has the door half shut. A one-sided clause is a shut door.
+- A subject the agreement never mentions is drawn in dashed lines, because it was never built.
+- Walk into a room and the clause fills it. The sentence that matters is marked, with a plain reading in English or Hindi, what is commonly agreed, and a fairer way to word it.
+- Use the fairer wording, or edit the clause yourself, and the agreement is read again. Doors open, lights go on and the walls move.
+- See what it costs to get in, and slide along the corridor to see what it costs to leave in any month.
+- Get a short message to the owner that asks for the changes you picked.
 
-- **Frontend**: React + Material-UI
-- **Backend**: FastAPI + Python
-- **AI Engine**: OpenAI GPT-4 with RAG
-- **Database**: FAISS for document indexing
-- **Deployment**: Docker + Docker Compose
+![On a phone: the plan, the notice room before, and the same room after the fairer wording is used](docs/phone.jpg)
 
-## 🚀 Quick Start
+![The deposit room, with its clause filling the floor and a plain reading beside it](docs/room.jpg)
 
-### Prerequisites
-- Docker (20.10+)
-- Docker Compose (2.0+)
+Two sample agreements come with it, one rough and one fair. Both were written for this project and describe no real flat.
 
-### 1. Clone Repository
-```bash
-git clone <your-repo-url>
-cd nexus
+## How the plan is made
+
+The reading is done by rules, not by a model. `frontend/src/shared/rules.json` holds everything Room knows: how to find a deposit or a notice period in a sentence, when a clause counts as one-sided, what to say about it in both languages, what to suggest instead, and the source behind each statement. The browser engine is in TypeScript and the server engine is in Python. Both load that one file, and eleven test agreements check that they give the same answer, field for field.
+
+The plan is laid out fresh for each agreement. Room areas come from the reading. The rooms are placed around a central hall, and a search tries different orders and proportions until every room has a wall on the hall for its door, sensible proportions and room for its label. Walls are shared, so when a clause changes the solver finds new positions and the drawing moves from one to the other. The walk through a door is one continuous camera move over the same drawing, and it can be turned back halfway.
+
+![Halfway through the deposit door](docs/walk.jpg)
+
+Statements about law were checked against the published text of the Model Tenancy Act, 2021, the Transfer of Property Act, 1882 and the Registration Act, 1908. The model act only applies where a state has adopted it, so Room says what is common and what to ask about. It never calls a clause illegal. It is a reading aid, not legal advice.
+
+## Privacy
+
+Files are read in the browser. Nothing is uploaded, and nothing is kept after the page closes. The one exception is the optional question box below: with a server connected, pressing Ask sends the agreement and the question to that server, which passes the closest clauses to the model and stores nothing.
+
+## Run it
+
+You need Node 22 or newer.
+
 ```
-
-### 2. Configure Environment
-```bash
-cp env.example .env
-# Edit .env with your OpenAI API key
-```
-
-### 3. Start Services
-```bash
-docker-compose up -d --build
-```
-
-### 4. Access Platform
-- **Frontend**: https://room-xi-liard.vercel.app/
-- **Backend API**: https://room-production-3918.up.railway.app/
-
-## 🔧 Configuration
-
-### Environment Variables
-```bash
-OPENAI_API_KEY=your-api-key-here
-API_HOST=0.0.0.0
-API_PORT=8000
-```
-
-### API Endpoints
-- `POST /upload` - Upload documents
-- `POST /chat` - Chat with AI about documents
-- `GET /health` - Health check
-- `POST /set-openai-key` - Configure API key
-
-## 🎨 Customization
-
-### Branding
-- Replace `frontend/public/LOGO.jpg` with your logo
-- Replace `frontend/public/INTRO.mp4` with your intro video
-- Update colors in theme configuration
-
-### Styling
-- Main colors: `#1B1B1B`, `#242424`, `#374151`
-- Accent colors: `#9CA3AF`, `#6B7280`
-- Typography: Inter font family
-
-## 🐳 Docker Commands
-
-```bash
-# Build and start
-docker-compose up -d --build
-
-# View logs
-docker-compose logs -f
-
-# Stop services
-docker-compose down
-
-# Rebuild specific service
-docker-compose build frontend --no-cache
-```
-
-## 📚 Development
-
-### Local Development
-```bash
-# Backend
-cd backend
-pip install -r requirements.txt
-uvicorn main:app --reload
-
-# Frontend
 cd frontend
 npm install
-npm start
+npm run dev
 ```
 
-### Testing
-```bash
-# Backend tests
+`npm run build` writes the finished site to `frontend/build`. It is plain static files and works from any folder or host.
+
+## The optional server
+
+The site is complete without it. The server adds written answers to questions such as "Can my parents stay for a week?". It finds the closest clauses with a FAISS index, asks the model to answer from those clauses only, and shows the answer only if its quotations are really in the agreement.
+
+You need Python 3.12 or newer.
+
+```
+cd backend
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+export OPENAI_API_KEY=your-key
+uvicorn main:app --port 8000
+```
+
+Then build the site with `VITE_API_URL=http://localhost:8000`.
+
+- `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` is needed for answers. Keys are read from the environment on the server and never reach the browser. Without one, the question box finds matching clauses in the browser instead.
+- `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL` point to any service that speaks the same API.
+- `ROOM_ALLOWED_ORIGINS` lists the sites that may call the server.
+- `.env.example` has the rest.
+
+`docker compose up --build` runs both, with the site on port 3000 and the server on port 8000.
+
+On a host that already builds this repository, use `frontend` as the root folder, `npm run build` as the command and `build` as the output folder. The setting that used to be called `REACT_APP_API_URL` is now `VITE_API_URL`.
+
+## Tests
+
+```
+cd frontend && npm test && npm run lint
 cd backend && python -m pytest
-
-# Frontend tests
-cd frontend && npm test
 ```
 
-## 🌐 Production Deployment
+After changing anything in `frontend/src/shared`, run `npm run fixtures` there. It updates the expected answers and copies the rules to the server.
 
-### 1. Production Environment
-```bash
-docker-compose -f docker-compose.prod.yml up -d
-```
+## Project structure
 
-### 2. Nginx Configuration
-- Use provided `nginx.prod.conf`
-- Configure SSL certificates
-- Set up domain and DNS
+- `frontend/src/shared` has the rules, the samples and the test agreements.
+- `frontend/src/engine` reads and rewrites the agreement.
+- `frontend/src/plan` solves, draws and animates the floor plan.
+- `frontend/src/ui` has the rooms, costs, message and question box.
+- `backend/room_engine` is the same engine in Python.
+- `backend/room_rag` finds clauses and answers questions.
+- `backend/main.py` is the API.
 
-### 3. Environment Variables
-```bash
-NODE_ENV=production
-REACT_APP_API_URL=https://your-domain.com/api
-OPENAI_API_KEY=your-production-key
-```
+## Licence
 
-## 📊 Monitoring
-
-### Health Checks
-```bash
-curl http://localhost:8000/health
-docker-compose ps
-docker-compose logs -f
-```
-
-### Performance
-- RAG engine with configurable chunk size
-- OpenAI API integration with fallback
-- Automatic document processing
-
-## 🚨 Troubleshooting
-
-### Common Issues
-1. **Port conflicts**: Check if ports 3000/8000 are free
-2. **API key issues**: Verify OpenAI configuration
-3. **Frontend not loading**: Rebuild frontend container
-4. **File upload errors**: Check file size and format
-
-### Logs
-```bash
-# Backend logs
-docker-compose logs backend
-
-# Frontend logs
-docker-compose logs frontend
-
-# All logs
-docker-compose logs -f
-```
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests if applicable
-5. Submit a pull request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-**NEXUS Platform** - Where intelligence meets your documents 🚀
-
-Built with so much ❤️ using React, FastAPI, and OpenAI
-
-
+MIT. The typefaces are Anek Latin, Anek Devanagari and Literata, under the SIL Open Font License. Their licence texts are in `frontend/public/licences`.

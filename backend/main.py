@@ -1,134 +1,109 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException
+"""Room's server. Optional: the site reads agreements in the browser without it.
+
+It keeps nothing. Each request carries the agreement it is about, and the
+answer is the only thing that leaves.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from collections import deque
+from typing import Annotated, Literal
+
+from fastapi import Depends, FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
-from typing import Optional
-import uvicorn
+from pydantic import BaseModel, Field
 
-# Import our custom modules
-from room_rag.engine import RoomRAG
-from room_translate.translator import RoomTranslator
+from room_engine import move_in_cost, read_text
+from room_engine.files import CannotRead, read_file
+from room_rag import Answerer, CannotAnswer
 
-# Import voice processor (simplified version)
-from room_voice.processor import RoomVoice
+MAX_TEXT = 200_000
+MAX_FILE = 10 * 1024 * 1024
+ASKS_PER_HOUR = int(os.getenv("ROOM_ASKS_PER_HOUR") or 200)
 
-app = FastAPI(
-    title="NEXUS - Intelligent Document Analysis Platform",
-    description="A sophisticated AI-powered document analysis and retrieval system for professionals",
-    version="2.0.0"
-)
-
-# CORS middleware
+app = FastAPI(title="Room", summary="Reads a rental agreement clause by clause.")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, restrict this
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[o.strip() for o in (os.getenv("ROOM_ALLOWED_ORIGINS") or "http://localhost:5173,http://localhost:3000").split(",") if o.strip()],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
-# Mount static files
-app.mount("/static", StaticFiles(directory="static"), name="static")
+_answerer = Answerer.from_env()
+_asked: deque[float] = deque()
 
-# Initialize components
-rag_engine = RoomRAG()
-translator = RoomTranslator()
-voice_processor = RoomVoice()
 
-# Request/Response models
-class ChatRequest(BaseModel):
-    message: str
-    language: str = "en"
-    use_voice: bool = False
+def answerer() -> Answerer | None:
+    return _answerer
 
-class ChatResponse(BaseModel):
-    response: str
-    language: str
-    voice_url: Optional[str] = None
 
-class UploadResponse(BaseModel):
-    message: str
-    filename: str
+def allow_one_more() -> None:
+    """One hourly limit for the whole server, so a busy day cannot run up the key's bill. No visitor is tracked."""
+    now = time.monotonic()
+    while _asked and now - _asked[0] > 3600:
+        _asked.popleft()
+    if len(_asked) >= ASKS_PER_HOUR:
+        raise HTTPException(429, "Too many questions this hour. Reading the plan still works.")
+    _asked.append(now)
 
-class ApiKeyRequest(BaseModel):
-    api_key: str
-    base_url: Optional[str] = None
 
-@app.get("/")
-async def root():
-    """Root endpoint."""
-    return {"message": "Welcome to NEXUS - Where intelligence meets your documents"}
+class ClauseIn(BaseModel):
+    id: str = Field(max_length=40)
+    number: str = Field(max_length=40)
+    heading: str = Field(max_length=400)
+    text: str = Field(max_length=20_000)
+    kind: Literal["preamble", "clause", "signature"]
+
+
+class ReadIn(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_TEXT)
+
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=3, max_length=400)
+    clauses: list[ClauseIn] = Field(min_length=1, max_length=300)
+    language: Literal["en", "hi"] = "en"
+
+
+def _reading(text: str) -> dict:
+    result = read_text(text)
+    return {**result, "moveIn": move_in_cost(result["reading"]["numbers"])}
+
 
 @app.get("/health")
-async def health_check():
-    """Health check endpoint."""
-    return {
-        "status": "healthy",
-        "message": "NEXUS is running smoothly!",
-        "services": {
-            "rag": "available",
-            "translation": "available", 
-            "voice": "basic" if voice_processor.is_available() else "coming_soon",
-            "openai": "available" if rag_engine.openai_client else "not_configured"
-        }
-    }
+def health(answers: Annotated[Answerer | None, Depends(answerer)]) -> dict:
+    return {"ok": True, "ask": answers is not None}
 
-@app.post("/set-openai-key")
-async def set_openai_api_key(request: ApiKeyRequest):
-    """Set OpenAI API key for enhanced AI capabilities."""
+
+@app.post("/read")
+def read(body: ReadIn) -> dict:
+    return _reading(body.text)
+
+
+@app.post("/read/file")
+def read_upload(file: UploadFile) -> dict:
+    data = file.file.read(MAX_FILE + 1)
+    if len(data) > MAX_FILE:
+        raise HTTPException(413, "This file is over 10 MB.")
     try:
-        success = rag_engine.set_openai_api_key(request.api_key, request.base_url)
-        if success:
-            return {"message": "OpenAI API key set successfully! AI capabilities are now enhanced."}
-        else:
-            raise HTTPException(status_code=400, detail="Failed to set OpenAI API key")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        text = read_file(file.filename or "", data)
+    except CannotRead as e:
+        raise HTTPException(422, str(e)) from e
+    if len(text) > MAX_TEXT:
+        raise HTTPException(413, "This agreement is too long to read in one go.")
+    return _reading(text)
 
-@app.post("/upload", response_model=UploadResponse)
-async def upload_document(file: UploadFile = File(...)):
-    """Upload a document for processing."""
+
+@app.post("/ask")
+async def ask(body: AskIn, answers: Annotated[Answerer | None, Depends(answerer)]) -> dict:
+    if answers is None:
+        raise HTTPException(503, "This server has no model key, so it cannot answer questions.")
+    if sum(len(c.text) for c in body.clauses) > MAX_TEXT:
+        raise HTTPException(413, "This agreement is too long to read in one go.")
+    allow_one_more()
     try:
-        # Process the uploaded file
-        result = await rag_engine.process_document(file)
-        return UploadResponse(
-            message="Document processed successfully!",
-            filename=file.filename
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/chat", response_model=ChatResponse)
-async def chat_with_documents(request: ChatRequest):
-    """Chat with the uploaded documents."""
-    try:
-        # Get response from RAG engine
-        response = await rag_engine.get_response(request.message, request.language)
-        
-        # Translate if needed
-        if request.language == "hi":
-            response = translator.translate(response, "en", "hi")
-        
-        # Generate voice if requested
-        voice_url = None
-        if request.use_voice and voice_processor.is_available():
-            voice_url = voice_processor.text_to_speech(response, request.language)
-        
-        return ChatResponse(
-            response=response,
-            language=request.language,
-            voice_url=voice_url
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.get("/languages")
-async def get_supported_languages():
-    """Get supported languages."""
-    return {
-        "translation": translator.get_supported_languages(),
-        "voice": voice_processor.get_supported_languages()
-    }
-
-if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+        return await answers.answer(body.question, [c.model_dump() for c in body.clauses], body.language)
+    except CannotAnswer as e:
+        raise HTTPException(502, str(e)) from e
