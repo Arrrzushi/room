@@ -1,6 +1,11 @@
-"""Finds the clauses that bear on a question, and answers from those clauses only."""
+"""
+Room RAG (Retrieval-Augmented Generation) module.
 
-from .answer import Answerer, CannotAnswer
-from .index import ClauseIndex
+This module provides document processing and question-answering capabilities
+using FAISS vector database and sentence transformers.
+"""
 
-__all__ = ["Answerer", "CannotAnswer", "ClauseIndex"]
+from .engine import RoomRAG
+
+__all__ = ['RoomRAG']
+

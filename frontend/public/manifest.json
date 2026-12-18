@@ -1,10 +1,27 @@
 {
-  "name": "Room",
-  "short_name": "Room",
-  "description": "Read the lease before you take the room.",
-  "start_url": "./",
+  "short_name": "NEXUS",
+  "name": "NEXUS - Intelligent Document Analysis Platform",
+  "icons": [
+    {
+      "src": "LOGO.jpg",
+      "sizes": "any",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "LOGO.jpg",
+      "type": "image/jpeg",
+      "sizes": "192x192"
+    },
+    {
+      "src": "LOGO.jpg",
+      "type": "image/jpeg",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": ".",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
-  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "theme_color": "#000000",
+  "background_color": "#1B1B1B"
 }
+
+
