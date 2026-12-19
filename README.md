@@ -1,40 +1,103 @@
-# NEXUS - Intelligent Document Analysis Platform
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/fall-still.webp">
+    <img src="docs/fall.webp" alt="A page of text falls down a deep round well lined with bookshelves, past the word NEXUS" width="830">
+  </picture>
+</p>
 
-A minimal, modern way to get insights from your files. Upload a document, ask questions, and get answers taken from it.
+<h1 align="center">NEXUS</h1>
 
-Website: https://room-xi-liard.vercel.app/
+<p align="center">
+  Give it a PDF. Ask it a question. It finds the page that knows.<br>
+  <a href="https://room-xi-liard.vercel.app"><b>Try it</b></a>
+</p>
 
-## What it does
+<p align="center"><sub>The story of page 6 of <i>Alice's Adventures in Wonderland</i>. The fall is drawn. The app, the cuts and the search results are real.</sub></p>
 
-- Takes PDF, TXT, DOC and DOCX files of up to 4 MB, and up to 5 documents at a time.
-- Answers questions from the text of your documents. If the answer is not there, it is told to say so.
-- Keeps every visitor apart. Nobody can see or ask about somebody else's documents.
-- Deletes documents by itself after 24 hours. The bin icon deletes one straight away.
+<br>
 
-Scanned pages and photos have no text in them, so Nexus cannot read those and says so. There is no voice feature. The server can answer in Hindi when it is asked to, but the website has no switch for it yet.
+<h3 align="center">Page 6 goes in</h3>
 
-## How it works
+<p align="center">You drop a book on the page. It has 94 pages, and page 6 is one of them.</p>
 
-- The website is React with Material UI, in `frontend`.
-- The server is FastAPI, in `backend`. It keeps nothing in its own memory between requests, so it can run as a Vercel function.
-- A document's text is split into passages and stored in Postgres. Documents of up to about 80 passages also get embeddings, which are compared with pgvector.
-- Short documents are given to the AI whole. For longer ones, a search by meaning and a search by words are combined, and the best eight passages are sent. If the embedding service is out of quota, the search by words carries on alone.
-- The AI is Google Gemini. OpenAI, or any service with the same API, works too.
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/upload-still.webp">
+    <img src="docs/upload.webp" alt="alice.pdf is dropped on the upload box in Nexus, is processed, and appears in the list as Ready" width="830">
+  </picture>
+</p>
 
-## Privacy
+<h3 align="center">It is cut in two</h3>
 
-- The browser makes a random id for each tab. The server stores only a hash of it and uses that to find your documents.
-- A document stops being readable after 24 hours. It is erased from the database at the next upload or at the nightly cleanup.
-- The text of your documents and questions is sent to the AI service. On Gemini's free plan, Google may use what is sent to improve its products, so do not upload anything confidential.
-- Document text is never written to the server's logs.
+<p align="center">Nexus does not care where a page ends. It reads the book as one long line and cuts it about every 2,000 characters. The knife lands in the middle of a sentence.</p>
 
-## Limits
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/cut-still.webp">
+    <img src="docs/cut.webp" alt="A line of light cuts page 6 after the words they would not. The top becomes part of piece 4 of 72, the rest part of piece 5" width="830">
+  </picture>
+</p>
 
-The AI and the database run on free plans, so there are limits for each visitor and for everybody together. They are counted in the database, so they hold however many copies of the server are running. When one is reached, Nexus says which one and when to come back. `env.example` lists them all.
+<h3 align="center">A question comes down the well</h3>
 
-## Run it on your computer
+<p align="center">72 pieces wait on a shelf. Then somebody asks about a bottle. Eight pieces light up, and the one with page 6 steps forward.</p>
 
-You need Python 3.12 and Node.
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/find-still.webp">
+    <img src="docs/find.webp" alt="The question What did the label on the little bottle say lights up pieces 2, 3, 4, 5, 6, 17, 18 and 22. Piece 4 comes closer and shows the words DRINK ME" width="830">
+  </picture>
+</p>
+
+<p align="center"><sub>These are the eight pieces the search by words really returned, best one first: 4, 17, 5, 18, 22, 2, 3, 6.</sub></p>
+
+<h3 align="center">You get an answer, not a pile of pages</h3>
+
+<p align="center">The AI reads those eight pieces and your question. It is told to answer only from them, and to say so when the answer is not there.</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/ask-still.webp">
+    <img src="docs/ask.webp" alt="The question is typed into the Nexus chat, under the name of the uploaded book" width="830">
+  </picture>
+</p>
+
+<!-- AI SHOT: a real answer to this question goes here once an AI key is set. Until then no answer is shown. -->
+
+<h3 align="center">Nothing but a pack of cards</h3>
+
+<p align="center">After 24 hours nobody can read the pieces any more, and they are cleared away. The bin icon does it at once.</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/cards-still.webp">
+    <img src="docs/cards.webp" alt="All 72 pieces lift off the shelf and fly away like playing cards, until the shelf is empty" width="830">
+  </picture>
+</p>
+
+<br>
+
+<h2 align="center">How it works</h2>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/how-it-works-still.svg">
+    <img src="docs/how-it-works.svg" alt="1. You upload a PDF, it is cut into pieces and put on a shelf, a Postgres database. 2. You ask a question, and it searches by word and by meaning. 3. The AI reads the best 8 pieces and answers" width="830">
+  </picture>
+</p>
+
+A short document skips the search: the AI reads all of it. [The longer version](docs/how-it-works.md) covers the search, privacy and limits.
+
+## Before you use it
+
+- It takes PDF, TXT, DOC and DOCX files of up to 4 MB, and up to 5 documents at a time.
+- It cannot read scans and photos, because there is no text in them. It says so.
+- Nobody else can see or ask about your documents. Their text is sent to the AI service, though, so **do not upload anything confidential**.
+- There is no voice. The server can answer in Hindi, but the website has no switch for it yet.
+
+## Run it
+
+You need Python 3.12, Node and a Gemini key. Without a key you can upload, but not get answers.
 
 ```
 cd backend
@@ -50,27 +113,19 @@ npm install
 npm start
 ```
 
-Without `DATABASE_URL` the server keeps documents in memory and forgets them when it stops. That is only for development. On Vercel the server refuses uploads until a database is set.
+Without `DATABASE_URL` the server keeps documents in memory and forgets them when it stops. To put it online, see [the guide](docs/how-it-works.md#put-it-online).
 
-## Put it online
+## Built with
 
-Use two Vercel projects from this one repository.
+React and Material UI. FastAPI. Postgres with pgvector. Google Gemini, or OpenAI and services like it.
 
-- The backend has the root folder `backend`. Set `GEMINI_API_KEY`, `DATABASE_URL` and `CORS_ORIGINS`, where the last one is the website's address. The tables are made on first use.
-- The website has the root folder `frontend`. Set `REACT_APP_API_URL` to the backend's address and build again.
+## Not finished yet
 
-## Tests
+<!-- LIVE STATUS: delete the next paragraph once the live server has its database and key. -->
+The live site is up, but its server has no database and no AI key yet, so it cannot take documents today.
 
-```
-cd backend
-pip install -r requirements-dev.txt
-python -m pytest
-```
-
-The tests use a stand-in for the AI service, not the real one. Set `TEST_DATABASE_URL` to an empty Postgres database with pgvector to test that storage too. Without it, those tests are skipped.
+No answer has come from a real AI key yet. The tests use a stand-in for it, and so far only the search by words has been tried on a real book.
 
 ## License
 
-MIT
-
-NEXUS, built by Arushi
+MIT. NEXUS, built by Arushi. The book in the pictures is by Lewis Carroll, 1865, and in the public domain.
