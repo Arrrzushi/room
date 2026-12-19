@@ -1,11 +1,8 @@
-"""
-Room RAG (Retrieval-Augmented Generation) module.
+"""Reads documents, finds the passages that bear on a question, and answers from them."""
 
-This module provides document processing and question-answering capabilities
-using FAISS vector database and sentence transformers.
-"""
-
+from .ai import AI, AIError
 from .engine import RoomRAG
+from .files import CannotRead
+from .store import MemoryStore, PostgresStore, StoreDown, TooManyDocuments
 
-__all__ = ['RoomRAG']
-
+__all__ = ["AI", "AIError", "CannotRead", "MemoryStore", "PostgresStore", "RoomRAG", "StoreDown", "TooManyDocuments"]

@@ -1,32 +1,9 @@
-# Core dependencies - minimal working set
-fastapi==0.104.1
-uvicorn==0.24.0
-python-multipart==0.0.6
-pydantic==2.5.1
-python-dotenv==1.0.0
-
-# Essential RAG dependencies (CPU only)
-faiss-cpu==1.7.4
-sentence-transformers==2.2.2
-numpy==1.24.3
-
-# PDF processing
-PyPDF2==3.0.1
-
-# OpenAI integration (compatible version)
-openai>=1.0.0,<2.0.0
-
-# Lightweight PyTorch (CPU only, no CUDA)
---find-links https://download.pytorch.org/whl/torch_stable.html
-torch==1.13.1+cpu
-torchvision==0.14.1+cpu
-torchaudio==0.13.1+cpu
-
-# Basic utilities
-requests==2.31.0
-loguru==0.7.2
-
-# Optional: Add these later if needed
-# transformers==4.30.2
-# TTS==0.22.0
-# openai-whisper==20231117
+fastapi==0.168.3
+olefile==0.47
+openai==3.74.1
+psycopg[binary]==3.3.10
+pypdf[crypto]==7.4.2
+python-docx==1.2.0
+python-multipart==0.0.37
+tzdata==2026.6
+uvicorn==0.58.0
