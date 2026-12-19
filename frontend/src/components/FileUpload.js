@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import {
   Box,
@@ -21,7 +21,7 @@ import {
   Error as ErrorIcon,
 } from '@mui/icons-material';
 import { styled } from '@mui/material/styles';
-import API_BASE from '../config';
+import { MAX_FILE_SIZE, listDocuments, removeDocument, uploadDocument } from '../api';
 
 const UploadContainer = styled(Paper)(({ theme }) => ({
   padding: theme.spacing(4),
@@ -60,62 +60,81 @@ const FileList = styled(Paper)(({ theme }) => ({
   overflow: 'hidden',
 }));
 
+// Only used to tell rows apart. Files the server has taken use the server's id.
+const localId = () => `local-${Date.now()}-${Math.random()}`;
+
+const typeFromName = (name) => {
+  const ending = name.toLowerCase().split('.').pop();
+  if (ending === 'pdf') return 'application/pdf';
+  return ending.startsWith('doc') ? 'application/msword' : 'text/plain';
+};
+
 const FileUpload = ({ onFilesUploaded }) => {
   const [uploadedFiles, setUploadedFiles] = useState([]);
   const [uploading, setUploading] = useState(false);
-  const [uploadStatus, setUploadStatus] = useState({});
+  const [removeError, setRemoveError] = useState(null);
 
-  const onDrop = useCallback(async (acceptedFiles) => {
-    if (acceptedFiles.length === 0) return;
+  // After a reload the server still has this tab's documents, so show them again.
+  useEffect(() => {
+    let live = true;
+    listDocuments()
+      .then((documents) => {
+        if (!live) return;
+        const known = documents.map((d) => ({ id: d.id, name: d.name, size: d.size, type: typeFromName(d.name), status: 'success' }));
+        setUploadedFiles(prev => [...known.filter(k => !prev.some(f => f.id === k.id)), ...prev]);
+      })
+      .catch(() => {}); // The first upload will say what is wrong.
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    onFilesUploaded(uploadedFiles.filter(f => f.status === 'success'));
+  }, [uploadedFiles, onFilesUploaded]);
+
+  const onDrop = useCallback(async (acceptedFiles, rejections) => {
+    if (acceptedFiles.length === 0 && rejections.length === 0) return;
 
     setUploading(true);
-    const newFiles = [];
-    const newStatus = {};
+    const newFiles = rejections.map(({ file }) => ({
+      id: localId(),
+      name: file.name,
+      size: file.size,
+      type: file.type,
+      status: 'error',
+      message: 'This is not a PDF, TXT, DOC or DOCX file.',
+    }));
 
     for (const file of acceptedFiles) {
       try {
-        const formData = new FormData();
-        formData.append('file', file);
-
-        const response = await fetch(`${API_BASE}/upload`, {
-          method: 'POST',
-          body: formData,
-        });
-
-        if (response.ok) {
-          const result = await response.json();
-          newFiles.push({
-            name: file.name,
-            size: file.size,
-            type: file.type,
-            status: 'success',
-            message: result.message,
-          });
-          newStatus[file.name] = 'success';
-        } else {
-          throw new Error('Upload failed');
+        if (file.size > MAX_FILE_SIZE) {
+          throw new Error('This file is over 4 MB, which is the most NEXUS can take.');
         }
-      } catch (error) {
-        console.error('Error uploading file:', error);
+        const result = await uploadDocument(file);
         newFiles.push({
+          id: result.id,
+          name: file.name,
+          size: file.size,
+          type: file.type,
+          status: 'success',
+          message: result.message,
+        });
+      } catch (error) {
+        newFiles.push({
+          id: localId(),
           name: file.name,
           size: file.size,
           type: file.type,
           status: 'error',
-          message: 'Upload failed. Please try again.',
+          message: error.message,
         });
-        newStatus[file.name] = 'error';
       }
     }
 
     setUploadedFiles(prev => [...prev, ...newFiles]);
-    setUploadStatus(prev => ({ ...prev, ...newStatus }));
     setUploading(false);
-
-    if (newFiles.some(f => f.status === 'success')) {
-      onFilesUploaded(newFiles.filter(f => f.status === 'success'));
-    }
-  }, [onFilesUploaded]);
+  }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -128,13 +147,17 @@ const FileUpload = ({ onFilesUploaded }) => {
     multiple: true,
   });
 
-  const removeFile = (fileName) => {
-    setUploadedFiles(prev => prev.filter(f => f.name !== fileName));
-    setUploadStatus(prev => {
-      const newStatus = { ...prev };
-      delete newStatus[fileName];
-      return newStatus;
-    });
+  const removeFile = async (file) => {
+    setRemoveError(null);
+    if (file.status === 'success') {
+      try {
+        await removeDocument(file.id);
+      } catch (error) {
+        setRemoveError(`${file.name} was not removed. ${error.message}`);
+        return;
+      }
+    }
+    setUploadedFiles(prev => prev.filter(f => f.id !== file.id));
   };
 
   const getFileIcon = (fileType) => {
@@ -202,7 +225,7 @@ const FileUpload = ({ onFilesUploaded }) => {
           <List>
             {uploadedFiles.map((file, index) => (
               <ListItem
-                key={index}
+                key={file.id}
                 sx={{
                   borderBottom: index < uploadedFiles.length - 1 ? '1px solid #374151' : 'none',
                   '&:hover': {
@@ -212,7 +235,7 @@ const FileUpload = ({ onFilesUploaded }) => {
                 secondaryAction={
                   <IconButton
                     edge="end"
-                    onClick={() => removeFile(file.name)}
+                    onClick={() => removeFile(file)}
                     sx={{ color: '#6B7280' }}
                   >
                     <DeleteIcon />
@@ -255,7 +278,7 @@ const FileUpload = ({ onFilesUploaded }) => {
         </FileList>
       )}
 
-      {uploadedFiles.some(f => f.status === 'error') && (
+      {(removeError || uploadedFiles.some(f => f.status === 'error')) && (
         <Alert 
           severity="error" 
           sx={{ 
@@ -268,7 +291,10 @@ const FileUpload = ({ onFilesUploaded }) => {
             },
           }}
         >
-          Some files failed to upload. Please check the file format and try again.
+          {removeError && <Box>{removeError}</Box>}
+          {uploadedFiles.filter(f => f.status === 'error').map(f => (
+            <Box key={f.id}>{f.name}: {f.message}</Box>
+          ))}
         </Alert>
       )}
     </Box>

@@ -15,7 +15,7 @@ import {
 } from '@mui/material';
 import { Send as SendIcon, Upload as UploadIcon } from '@mui/icons-material';
 import { styled } from '@mui/material/styles';
-import API_BASE from '../config';
+import { askNexus } from '../api';
 
 const ChatContainer = styled(Box)(({ theme }) => ({
   background: '#242424',
@@ -94,6 +94,7 @@ const Chat = ({ uploadedFiles }) => {
   const [language, setLanguage] = useState('en');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef(null);
+  const documentCount = useRef(0);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -120,7 +121,10 @@ const Chat = ({ uploadedFiles }) => {
   }, [messages]);
 
   useEffect(() => {
-    if (uploadedFiles.length > 0) {
+    // Only a new document starts a new conversation. Removing one does not.
+    const added = uploadedFiles.length > documentCount.current;
+    documentCount.current = uploadedFiles.length;
+    if (added) {
       setMessages([
         {
           id: Date.now(),
@@ -147,33 +151,20 @@ const Chat = ({ uploadedFiles }) => {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${API_BASE}/chat`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: input,
-          language: language,
-          use_voice: false,
-        }),
-      });
+      const answer = await askNexus(input, language);
 
-      const data = await response.json();
-      
       const aiMessage = {
         id: Date.now() + 1,
-        text: data.response,
+        text: answer,
         isUser: false,
         timestamp: new Date(),
       };
 
       setMessages(prev => [...prev, aiMessage]);
     } catch (error) {
-      console.error('Error sending message:', error);
       const errorMessage = {
         id: Date.now() + 1,
-        text: 'Sorry, I encountered an error. Please try again.',
+        text: error.message,
         isUser: false,
         timestamp: new Date(),
       };
