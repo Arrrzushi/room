@@ -188,3 +188,6 @@ celerybeat.pid
 .dmypy.json
 dmypy.json
 
+
+# The server runs on this version
+!backend/.python-version
