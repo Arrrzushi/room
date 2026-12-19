@@ -1,191 +1,76 @@
-# 🚀 NEXUS - Intelligent Document Analysis Platform
+# NEXUS - Intelligent Document Analysis Platform
 
-A minimal, modern AI-powered platform for intelligent document analysis and insights.
+A minimal, modern way to get insights from your files. Upload a document, ask questions, and get answers taken from it.
 
-![NEXUS Platform](https://img.shields.io/badge/NEXUS-Platform-blue?style=for-the-badge&logo=github)
-![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)
-![Docker](https://img.shields.io/badge/Docker-Ready-blue?style=for-the-badge&logo=docker)
+Website: https://room-xi-liard.vercel.app/
 
-## ✨ Features
+## What it does
 
-- **🎯 Intelligent Document Analysis** - Powered by OpenAI GPT-4
-- **📁 Multi-Format Support** - PDF, TXT, DOC, DOCX
-- **🤖 AI-Powered Chat** - Ask questions about your documents
-- **🎨 Modern UI** - Clean, minimal, dark theme
-- **📱 Responsive Design** - Works on all devices
-- **🚀 Docker Ready** - Easy deployment and scaling
+- Takes PDF, TXT, DOC and DOCX files of up to 4 MB, and up to 5 documents at a time.
+- Answers questions from the text of your documents. If the answer is not there, it is told to say so.
+- Keeps every visitor apart. Nobody can see or ask about somebody else's documents.
+- Deletes documents by itself after 24 hours. The bin icon deletes one straight away.
 
-## 🏗️ Architecture
+Scanned pages and photos have no text in them, so Nexus cannot read those and says so. There is no voice feature. The server can answer in Hindi when it is asked to, but the website has no switch for it yet.
 
-- **Frontend**: React + Material-UI
-- **Backend**: FastAPI + Python
-- **AI Engine**: OpenAI GPT-4 with RAG
-- **Database**: FAISS for document indexing
-- **Deployment**: Docker + Docker Compose
+## How it works
 
-## 🚀 Quick Start
+- The website is React with Material UI, in `frontend`.
+- The server is FastAPI, in `backend`. It keeps nothing in its own memory between requests, so it can run as a Vercel function.
+- A document's text is split into passages and stored in Postgres. Documents of up to about 80 passages also get embeddings, which are compared with pgvector.
+- Short documents are given to the AI whole. For longer ones, a search by meaning and a search by words are combined, and the best eight passages are sent. If the embedding service is out of quota, the search by words carries on alone.
+- The AI is Google Gemini. OpenAI, or any service with the same API, works too.
 
-### Prerequisites
-- Docker (20.10+)
-- Docker Compose (2.0+)
+## Privacy
 
-### 1. Clone Repository
-```bash
-git clone <your-repo-url>
-cd nexus
+- The browser makes a random id for each tab. The server stores only a hash of it and uses that to find your documents.
+- A document stops being readable after 24 hours. It is erased from the database at the next upload or at the nightly cleanup.
+- The text of your documents and questions is sent to the AI service. On Gemini's free plan, Google may use what is sent to improve its products, so do not upload anything confidential.
+- Document text is never written to the server's logs.
+
+## Limits
+
+The AI and the database run on free plans, so there are limits for each visitor and for everybody together. They are counted in the database, so they hold however many copies of the server are running. When one is reached, Nexus says which one and when to come back. `env.example` lists them all.
+
+## Run it on your computer
+
+You need Python 3.12 and Node.
+
 ```
-
-### 2. Configure Environment
-```bash
-cp env.example .env
-# Edit .env with your OpenAI API key
-```
-
-### 3. Start Services
-```bash
-docker-compose up -d --build
-```
-
-### 4. Access Platform
-- **Frontend**: https://room-xi-liard.vercel.app/
-- **Backend API**: https://room-production-3918.up.railway.app/
-
-## 🔧 Configuration
-
-### Environment Variables
-```bash
-OPENAI_API_KEY=your-api-key-here
-API_HOST=0.0.0.0
-API_PORT=8000
-```
-
-### API Endpoints
-- `POST /upload` - Upload documents
-- `POST /chat` - Chat with AI about documents
-- `GET /health` - Health check
-- `POST /set-openai-key` - Configure API key
-
-## 🎨 Customization
-
-### Branding
-- Replace `frontend/public/LOGO.jpg` with your logo
-- Replace `frontend/public/INTRO.mp4` with your intro video
-- Update colors in theme configuration
-
-### Styling
-- Main colors: `#1B1B1B`, `#242424`, `#374151`
-- Accent colors: `#9CA3AF`, `#6B7280`
-- Typography: Inter font family
-
-## 🐳 Docker Commands
-
-```bash
-# Build and start
-docker-compose up -d --build
-
-# View logs
-docker-compose logs -f
-
-# Stop services
-docker-compose down
-
-# Rebuild specific service
-docker-compose build frontend --no-cache
-```
-
-## 📚 Development
-
-### Local Development
-```bash
-# Backend
 cd backend
+python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-uvicorn main:app --reload
+export GEMINI_API_KEY=your-key
+uvicorn main:app --port 8000
+```
 
-# Frontend
+```
 cd frontend
 npm install
 npm start
 ```
 
-### Testing
-```bash
-# Backend tests
-cd backend && python -m pytest
+Without `DATABASE_URL` the server keeps documents in memory and forgets them when it stops. That is only for development. On Vercel the server refuses uploads until a database is set.
 
-# Frontend tests
-cd frontend && npm test
+## Put it online
+
+Use two Vercel projects from this one repository.
+
+- The backend has the root folder `backend`. Set `GEMINI_API_KEY`, `DATABASE_URL` and `CORS_ORIGINS`, where the last one is the website's address. The tables are made on first use.
+- The website has the root folder `frontend`. Set `REACT_APP_API_URL` to the backend's address and build again.
+
+## Tests
+
+```
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 
-## 🌐 Production Deployment
+The tests use a stand-in for the AI service, not the real one. Set `TEST_DATABASE_URL` to an empty Postgres database with pgvector to test that storage too. Without it, those tests are skipped.
 
-### 1. Production Environment
-```bash
-docker-compose -f docker-compose.prod.yml up -d
-```
+## License
 
-### 2. Nginx Configuration
-- Use provided `nginx.prod.conf`
-- Configure SSL certificates
-- Set up domain and DNS
+MIT
 
-### 3. Environment Variables
-```bash
-NODE_ENV=production
-REACT_APP_API_URL=https://your-domain.com/api
-OPENAI_API_KEY=your-production-key
-```
-
-## 📊 Monitoring
-
-### Health Checks
-```bash
-curl http://localhost:8000/health
-docker-compose ps
-docker-compose logs -f
-```
-
-### Performance
-- RAG engine with configurable chunk size
-- OpenAI API integration with fallback
-- Automatic document processing
-
-## 🚨 Troubleshooting
-
-### Common Issues
-1. **Port conflicts**: Check if ports 3000/8000 are free
-2. **API key issues**: Verify OpenAI configuration
-3. **Frontend not loading**: Rebuild frontend container
-4. **File upload errors**: Check file size and format
-
-### Logs
-```bash
-# Backend logs
-docker-compose logs backend
-
-# Frontend logs
-docker-compose logs frontend
-
-# All logs
-docker-compose logs -f
-```
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests if applicable
-5. Submit a pull request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-**NEXUS Platform** - Where intelligence meets your documents 🚀
-
-Built with so much ❤️ using React, FastAPI, and OpenAI
-
-
+NEXUS, built by Arushi
