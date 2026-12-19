@@ -1,10 +1,9 @@
-FROM python:3.9-slim
+FROM python:3.12-slim
 
 WORKDIR /app
 
 # System deps
-RUN apt-get update && apt-get install -y \
-    gcc g++ curl \
+RUN apt-get update && apt-get install -y curl \
  && rm -rf /var/lib/apt/lists/*
 
 # Python deps
