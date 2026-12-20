@@ -100,22 +100,6 @@ const Chat = ({ uploadedFiles }) => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  // Function to format AI responses for better readability
-  const formatAIResponse = (text) => {
-    if (!text) return text;
-    
-    // Add line breaks before bullet points and numbered lists
-    let formatted = text
-      .replace(/(\d+\.\s)/g, '\n$1') // Add line break before numbered lists
-      .replace(/([-•]\s)/g, '\n$1') // Add line break before bullet points
-      .replace(/(\*\*[^*]+\*\*)/g, '\n$1') // Add line break before bold text
-      .replace(/(##\s)/g, '\n\n$1') // Add double line break before headers
-      .replace(/(\n\s*\n)/g, '\n\n') // Clean up multiple line breaks
-      .trim();
-    
-    return formatted;
-  };
-
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
@@ -228,7 +212,7 @@ const Chat = ({ uploadedFiles }) => {
                 <MessageBubble isUser={message.isUser}>
                   <MessageContent isUser={message.isUser}>
                     <Typography variant="body1" sx={{ lineHeight: 1.6, fontSize: '0.875rem', whiteSpace: 'pre-line' }}>
-                      {message.isUser ? message.text : formatAIResponse(message.text)}
+                      {message.text}
                     </Typography>
                     <Typography 
                       variant="caption" 
