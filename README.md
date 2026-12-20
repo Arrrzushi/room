@@ -62,7 +62,11 @@
   </picture>
 </p>
 
-<!-- AI SHOT: a real answer to this question goes here once an AI key is set. Until then no answer is shown. -->
+<p align="center">
+  <img src="docs/answer.webp" alt="Nexus answers: the paper label round the neck of the little bottle said DRINK ME in large, beautifully printed letters, page 6" width="560">
+</p>
+
+<p align="center">A real answer from the live site. Page 6 is back.</p>
 
 <h3 align="center">Nothing but a pack of cards</h3>
 
