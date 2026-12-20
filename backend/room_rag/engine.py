@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .ai import AI
+from .cloudflare import CloudflareStore
 from .files import CannotRead, read_file
 from .store import Document, MemoryStore, PostgresStore, terms
 
@@ -15,7 +16,7 @@ LANGUAGES = {"en": "English", "hi": "Hindi"}
 
 
 class RoomRAG:
-    def __init__(self, store: MemoryStore | PostgresStore, ai: AI | None):
+    def __init__(self, store: MemoryStore | PostgresStore | CloudflareStore, ai: AI | None):
         self.store = store
         self.ai = ai
 
@@ -31,7 +32,7 @@ class RoomRAG:
         """The passages to answer from, each with the name of its document. Empty when the visitor has no documents."""
         passages = self.store.everything(owner, SMALL_ENOUGH)
         if passages is None:
-            vectors = self.ai.embed([question]) if self.ai else None
+            vectors = self.ai.embed([question], question=True) if self.ai else None
             passages = self.store.search(owner, terms(question), vectors[0] if vectors else None, self.ai.embed_model if self.ai else None, TOP_K_CHUNKS)
         return passages
 

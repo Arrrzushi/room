@@ -1,0 +1,22 @@
+{
+  "name": "nexus-shelf",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  // Nothing from a document should end up in a log.
+  "observability": { "enabled": false },
+  "ai": { "binding": "AI", "remote": true },
+  "durable_objects": {
+    "bindings": [
+      { "name": "SHELF", "class_name": "Shelf" },
+      { "name": "TALLY", "class_name": "Tally" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Shelf", "Tally"] }],
+  // Only the live Nexus server on Vercel is let in. These are names, not secrets.
+  "vars": {
+    "ISSUER": "https://oidc.vercel.com/arushis-projects-976bce5e",
+    "AUDIENCE": "https://vercel.com/arushis-projects-976bce5e",
+    "SUBJECT": "owner:arushis-projects-976bce5e:project:nexus-api:environment:production"
+  }
+}

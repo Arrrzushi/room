@@ -12,14 +12,13 @@ import traceback
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
-from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from room_rag import AI, AIError, CannotRead, MemoryStore, PostgresStore, RoomRAG, StoreDown, TooManyDocuments
+from room_rag import AI, AIError, CannotRead, CloudflareStore, MemoryStore, PostgresStore, RoomRAG, StoreDown, TooManyDocuments, signed_by_vercel
 from room_rag.engine import LANGUAGES
 from room_rag.store import Limit
 
@@ -43,7 +42,7 @@ LIMITS = {
         "visitor minute": number("CHATS_PER_VISITOR_MINUTE", 5),
         "visitor day": number("CHATS_PER_VISITOR_DAY", 40),
         "all minute": number("CHATS_PER_MINUTE", 10),
-        "all day": number("CHATS_PER_DAY", 200),
+        "all day": number("CHATS_PER_DAY", 100),
     },
     "upload": {
         "visitor minute": number("UPLOADS_PER_VISITOR_MINUTE", 6),
@@ -68,9 +67,11 @@ FULL = {
 }
 
 
-def open_store() -> MemoryStore | PostgresStore | None:
+def open_store() -> MemoryStore | PostgresStore | CloudflareStore | None:
     """Online there has to be a database: memory there is not shared and can be gone by the next request."""
     keep = timedelta(hours=KEEP_HOURS)
+    if url := os.getenv("CLOUDFLARE_URL"):
+        return CloudflareStore(url, MAX_DOCUMENTS, keep)
     if url := os.getenv("DATABASE_URL"):
         return PostgresStore(url, MAX_DOCUMENTS, keep)
     return None if ONLINE else MemoryStore(MAX_DOCUMENTS, keep)
@@ -89,6 +90,8 @@ app = FastAPI(
 @app.middleware("http")
 async def plain_errors(request: Request, call_next):
     """Turns a crash into a plain message. Only the place it happened is logged, because the error itself may quote a document."""
+    if ONLINE:  # Vercel writes this header itself.
+        signed_by_vercel.set(request.headers.get("x-vercel-oidc-token", ""))
     try:
         return await call_next(request)
     except Exception as e:
@@ -145,8 +148,8 @@ def visitor(request: Request) -> str:
 def count_one(kind: str, request: Request, rag: RoomRAG) -> None:
     now = datetime.now(UTC)
     minute = now.replace(second=0, microsecond=0)
-    # Gemini's daily allowance starts again at midnight Pacific time, so ours does too.
-    day = now.astimezone(ZoneInfo("America/Los_Angeles")).replace(hour=0, minute=0, second=0, microsecond=0)
+    # Cloudflare's daily allowance starts again at midnight UTC, so ours does too.
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0)
     windows = {"minute": (minute, minute + timedelta(minutes=1)), "day": (day, day + timedelta(days=1))}
     who = {"visitor": visitor(request), "all": "all"}
     limits = []

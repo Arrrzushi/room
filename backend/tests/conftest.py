@@ -1,20 +1,27 @@
 """A stand-in for the AI service, and both kinds of storage. No test talks to a real AI."""
 
+import base64
+import hashlib
 import json
 import math
 import os
 import re
 import threading
+import time
+import uuid
 import zlib
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from fastapi.testclient import TestClient
 
 import main
-from room_rag import AI, MemoryStore, PostgresStore, RoomRAG
+from room_rag import AI, CloudflareStore, MemoryStore, PostgresStore, RoomRAG
+from room_rag.store import Limit
 
 ALICE = {"X-Nexus-Session": "a" * 36}
 BOB = {"X-Nexus-Session": "b" * 36}
@@ -59,7 +66,7 @@ def ai(monkeypatch):
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    for name in ("GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_EMBED_MODEL", "OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL", "OPENAI_EMBED_MODEL"):
+    for name in ("CLOUDFLARE_URL", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_EMBED_MODEL", "OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL", "OPENAI_EMBED_MODEL"):
         monkeypatch.delenv(name, raising=False)
     it.url = f"http://127.0.0.1:{server.server_port}/v1beta/openai/"
     monkeypatch.setenv("GEMINI_BASE_URL", it.url)
@@ -69,11 +76,64 @@ def ai(monkeypatch):
     server.server_close()
 
 
-@pytest.fixture(params=["memory", "postgres"])
+CLAIMS = {"iss": "http://127.0.0.1:8799", "aud": "nexus-test", "sub": "nexus-test"}
+
+
+@pytest.fixture(scope="session")
+def sign():
+    """Stands in for Vercel: publishes a public key on port 8799 and signs tokens with the private one."""
+    private = rsa.generate_private_key(65537, 2048)
+    numbers = private.public_key().public_numbers()
+    part = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+    kid = str(uuid.uuid4())
+    jwks = {"keys": [{"kty": "RSA", "kid": kid, "e": "AQAB", "n": part(numbers.n.to_bytes(256, "big"))}]}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(jwks).encode())
+
+        def log_message(self, *_):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 8799), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def make(key=private, alg="RS256", **claims) -> str:
+        body = {**CLAIMS, "exp": time.time() + 600, "nbf": time.time() - 5, **claims}
+        text = f"{part(json.dumps({'alg': alg, 'kid': kid}).encode())}.{part(json.dumps(body).encode())}"
+        return f"{text}.{part(key.sign(text.encode(), padding.PKCS1v15(), hashes.SHA256()))}"
+
+    yield make
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def cloudflare(sign, monkeypatch):
+    url = os.getenv("TEST_CLOUDFLARE_URL")
+    if not url:
+        pytest.skip("set TEST_CLOUDFLARE_URL to a Worker started the way docs/how-it-works.md says")
+    monkeypatch.setenv("VERCEL_OIDC_TOKEN", sign())
+    s = CloudflareStore(url, 5, timedelta(hours=24))
+    for who in (ALICE, BOB):
+        owner = hashlib.sha256(who["X-Nexus-Session"].encode()).hexdigest()
+        for doc in s.documents(owner):
+            s.remove(owner, doc.id)
+    # The Worker has no way to clear its counters, so each test counts as a visitor of its own.
+    fresh = str(uuid.uuid4())
+    monkeypatch.setattr(main, "Limit", lambda name, bucket, most, resets: Limit(name, fresh + bucket, most, resets))
+    return s
+
+
+@pytest.fixture(params=["memory", "postgres", "cloudflare"])
 def store(request):
     keep = timedelta(hours=24)
     if request.param == "memory":
         return MemoryStore(5, keep)
+    if request.param == "cloudflare":
+        return request.getfixturevalue("cloudflare")
     url = os.getenv("TEST_DATABASE_URL")
     if not url:
         pytest.skip("set TEST_DATABASE_URL to a Postgres with pgvector, and nothing in it you care about")

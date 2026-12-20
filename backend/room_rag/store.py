@@ -4,8 +4,8 @@ Every read and write names the owner, a hash of the visitor's random session id,
 so one visitor can never reach another visitor's documents. Documents stop being
 readable the moment they expire and are erased at the next cleanup.
 
-PostgresStore is for anything that runs online. MemoryStore is for development:
-it forgets everything when the process stops.
+PostgresStore and CloudflareStore, in cloudflare.py, are for anything that runs online.
+MemoryStore is for development: it forgets everything when the process stops.
 """
 
 from __future__ import annotations
@@ -77,6 +77,22 @@ def merge(rankings: list[list[int]], count: int) -> list[int]:
     return [item for item, _ in scores.most_common(count)]
 
 
+def pick(documents: list[tuple[str, list[str], list | None]], words: list[str], vector: list[float] | None, count: int) -> list[tuple[str, str]]:
+    """The best passages out of (name, pieces, vectors or None), by words and by meaning together."""
+    passages, by_word, by_meaning = [], Counter(), {}
+    for name, chunks, vectors in documents:
+        for i, text in enumerate(chunks):
+            if vector and vectors:
+                by_meaning[len(passages)] = sum(a * b for a, b in zip(vectors[i], vector, strict=True))
+            passages.append((name, text))
+    for word in words:
+        hits = [i for i, (_, text) in enumerate(passages) if word in text.lower()]
+        for i in hits:
+            by_word[i] += math.log(1 + len(passages) / len(hits))
+    rankings = [[i for i, _ in by_word.most_common(count)], sorted(by_meaning, key=by_meaning.get, reverse=True)[:count]]
+    return [passages[i] for i in merge(rankings, count)] or passages[:count]
+
+
 class MemoryStore:
     kind = "memory"
 
@@ -118,18 +134,7 @@ class MemoryStore:
     def search(self, owner: str, words: list[str], vector: list[float] | None, model: str | None, count: int) -> list[tuple[str, str]]:
         with self._lock:
             mine = self._mine(owner)
-        passages, by_word, by_meaning = [], Counter(), {}
-        for doc, chunks, vectors, made_by in mine:
-            for i, text in enumerate(chunks):
-                if vector and vectors and made_by == model:
-                    by_meaning[len(passages)] = sum(a * b for a, b in zip(vectors[i], vector, strict=True))
-                passages.append((doc.name, text))
-        for word in words:
-            hits = [i for i, (_, text) in enumerate(passages) if word in text.lower()]
-            for i in hits:
-                by_word[i] += math.log(1 + len(passages) / len(hits))
-        rankings = [[i for i, _ in by_word.most_common(count)], sorted(by_meaning, key=by_meaning.get, reverse=True)[:count]]
-        return [passages[i] for i in merge(rankings, count)] or passages[:count]
+        return pick([(doc.name, chunks, vectors if made_by == model else None) for doc, chunks, vectors, made_by in mine], words, vector, count)
 
     def use(self, limits: list[Limit]) -> Limit | None:
         """Counts one use against every limit. Returns the first one that is full, and then counts nothing."""

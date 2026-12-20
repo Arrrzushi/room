@@ -1,11 +1,15 @@
+import hashlib
+import time
 from datetime import timedelta
 
+import httpx
 import pytest
 from conftest import ALICE, BOB, make_pdf
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
 import main
-from room_rag import AI, MemoryStore, PostgresStore, RoomRAG
+from room_rag import AI, MemoryStore, PostgresStore, RoomRAG, signed_by_vercel
 
 LEASE = make_pdf("The monthly rent is eleven thousand rupees.", "The deposit is returned within thirty days.")
 
@@ -61,7 +65,7 @@ def test_a_new_server_process_still_has_the_document(client, store, ai, monkeypa
     if store.kind == "memory":
         pytest.skip("memory is for development and is meant to forget")
     upload(client)
-    fresh = PostgresStore(store.url, 5, timedelta(hours=24))
+    fresh = type(store)(store.url, 5, timedelta(hours=24))
     monkeypatch.setattr(main, "engine", RoomRAG(fresh, AI.from_env()))
     assert ask(TestClient(main.app)).status_code == 200
     assert "eleven thousand" in str(sent(ai))
@@ -105,6 +109,10 @@ def test_old_documents_are_gone(client, store):
     upload(client)
     assert client.get("/documents", headers=ALICE).json() == {"documents": []}
     assert ask(client).status_code == 409
+    if store.kind == "cloudflare":
+        owner = hashlib.sha256(ALICE["X-Nexus-Session"].encode()).hexdigest()
+        assert store._chunks(owner) == []
+        return  # Each shelf erases by itself.
     assert store.erase_expired() == 1
     if store.kind == "postgres":
         assert store._run(lambda db: db.execute("SELECT count(*) AS n FROM nexus_chunks").fetchone().n) == 0
@@ -172,6 +180,12 @@ def test_an_empty_or_cut_answer_is_not_passed_off_as_complete(client, ai):
     assert ask(client).status_code == 503
 
 
+def test_markdown_marks_do_not_reach_the_page(client, ai):
+    upload(client)
+    ai.say = "## Costs\n\n\n*   **Rent:** 11,000 (page 1)\n- 2 * 3 = 6 and 2**3 is 8\nSee page 6. Then page 7."
+    assert ask(client).json()["response"] == "Costs\n\n• Rent: 11,000 (page 1)\n• 2 * 3 = 6 and 2**3 is 8\nSee page 6. Then page 7."
+
+
 def test_no_key(client, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY")
     monkeypatch.setattr(main.engine, "ai", AI.from_env())
@@ -209,8 +223,47 @@ def test_a_dead_database_is_explained(client, monkeypatch):
     assert r.status_code == 503 and "cannot reach its document storage" in r.json()["detail"]
 
 
+def test_the_worker_lets_in_only_the_live_server(cloudflare, sign):
+    def knock(token, path="/shelf/" + "a" * 64):
+        return httpx.get(cloudflare.url + path, headers={"Authorization": f"Bearer {token}"} if token else {}).status_code
+
+    good = sign()
+    head, body, signature = good.split(".")
+    assert knock(good) == 200
+    bad = {
+        "nothing": None,
+        "nonsense": "a.b.c",
+        "another key": sign(key=rsa.generate_private_key(65537, 2048)),
+        "another project": sign(sub="owner:someone:project:other:environment:production"),
+        "a preview": sign(sub="nexus-test:preview"),
+        "another audience": sign(aud="else"),
+        "another issuer": sign(iss="https://oidc.vercel.com/someone"),
+        "too old": sign(exp=time.time() - 60),
+        "no end": sign(exp=None),
+        "not yet": sign(nbf=time.time() + 600),
+        "no algorithm": sign(alg="none"),
+        "no signature": f"{head}.{body}.",
+        "changed": f"{head}.{sign(extra=1).split('.')[1]}.{signature}",
+    }
+    assert {why: knock(t) for why, t in bad.items()} == dict.fromkeys(bad, 401)
+    for path in ("/uses", "/ai/chat/completions", "/ai/embeddings"):
+        assert httpx.post(cloudflare.url + path, json={}).status_code == 401
+
+
+def test_the_token_comes_from_vercel_and_goes_only_to_the_worker(client, monkeypatch):
+    seen = []
+    monkeypatch.setattr(main.engine.store, "documents", lambda _: seen.append(signed_by_vercel.get()) or [])
+    sent = {**ALICE, "x-vercel-oidc-token": "signed"}
+    client.get("/documents", headers=sent)
+    monkeypatch.setattr(main, "ONLINE", True)
+    client.get("/documents", headers=sent)
+    client.get("/documents", headers=ALICE)
+    assert seen == ["", "signed", ""]
+
+
 def test_online_without_a_database_does_not_pretend(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("CLOUDFLARE_URL", raising=False)
     monkeypatch.setattr(main, "ONLINE", True)
     assert main.open_store() is None
     monkeypatch.setattr(main, "ONLINE", False)

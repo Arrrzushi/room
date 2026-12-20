@@ -82,7 +82,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/how-it-works-still.svg">
-    <img src="docs/how-it-works.svg" alt="1. You upload a PDF, it is cut into pieces and put on a shelf, a Postgres database. 2. You ask a question, and it searches by word and by meaning. 3. The AI reads the best 8 pieces and answers" width="830">
+    <img src="docs/how-it-works.svg" alt="1. You upload a PDF, it is cut into pieces and put on a shelf, a small database. 2. You ask a question, and it searches by word and by meaning. 3. The AI reads the best 8 pieces and answers" width="830">
   </picture>
 </p>
 
@@ -97,7 +97,7 @@ A short document skips the search: the AI reads all of it. [The longer version](
 
 ## Run it
 
-You need Python 3.12, Node and a Gemini key. Without a key you can upload, but not get answers.
+The live site needs no key at all. To run your own copy you need Python 3.12, Node and a Gemini key. Without a key you can upload, but not get answers.
 
 ```
 cd backend
@@ -117,14 +117,13 @@ Without `DATABASE_URL` the server keeps documents in memory and forgets them whe
 
 ## Built with
 
-React and Material UI. FastAPI. Postgres with pgvector. Google Gemini, or OpenAI and services like it.
+React and Material UI. FastAPI on Vercel. A Cloudflare Worker with Durable Objects for the shelf, and Google's open Gemma 4 model on Workers AI for the answers. Postgres with pgvector, Gemini and OpenAI also work.
 
 ## Not finished yet
 
-<!-- LIVE STATUS: delete the next paragraph once the live server has its database and key. -->
-The live site is up, but its server has no database and no AI key yet, so it cannot take documents today.
+The live site runs on free plans, so everybody together gets about 100 answers a day. When they are used up, it says so.
 
-No answer has come from a real AI key yet. The tests use a stand-in for it, and so far only the search by words has been tried on a real book.
+The AI can still be wrong. It names the page, so you can check.
 
 ## License
 
